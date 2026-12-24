@@ -1,0 +1,6 @@
+{
+  "name": "JEE Main 2027 Tracker",
+  "description": "Track your Physics, Chemistry, and Mathematics chapter milestones, 21 mock tests, and live countdown to JEE Main 2027.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

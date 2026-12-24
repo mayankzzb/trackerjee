@@ -1,0 +1,294 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidChapterId(chapterId) {
+      return chapterId is string &&
+        chapterId.size() >= 5 &&
+        chapterId.size() <= 12 &&
+        chapterId.matches('^(math|phys|chem)-([1-9]|1[0-9])$');
+    }
+
+    function isValidTestId(testId) {
+      return testId is string &&
+        testId.size() >= 6 &&
+        testId.size() <= 7 &&
+        testId.matches('^test-([1-9]|1[0-9]|2[0-1])$');
+    }
+
+    function isValidDateString(val) {
+      return val is string &&
+        val.size() == 10 &&
+        val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidOptionalDateString(val) {
+      return val is string &&
+        val.size() <= 10 &&
+        val.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$');
+    }
+
+    function isValidCount(val) {
+      return val is int && val >= 0 && val <= 99;
+    }
+
+    // ---- Entity Validation Blueprints (safe for both create and update) ----
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll(['uid', 'examDate', 'examLabel', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'examDate', 'examLabel', 'createdAt', 'updatedAt']) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        isValidDateString(data.examDate) &&
+        data.examLabel is string &&
+        data.examLabel.size() >= 1 &&
+        data.examLabel.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChapterProgress(data, userId, chapterId) {
+      return data.keys().hasAll([
+          'uid',
+          'chapterId',
+          'theory',
+          'pyq26_24',
+          'pyq23_22',
+          'revision',
+          'confidence',
+          'note',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'chapterId',
+          'theory',
+          'pyq26_24',
+          'pyq23_22',
+          'revision',
+          'confidence',
+          'note',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        data.chapterId is string &&
+        data.chapterId == chapterId &&
+        isValidChapterId(data.chapterId) &&
+        data.theory is bool &&
+        isValidCount(data.pyq26_24) &&
+        isValidCount(data.pyq23_22) &&
+        isValidCount(data.revision) &&
+        data.confidence is string &&
+        data.confidence in ['none', 'low', 'medium', 'high'] &&
+        data.note is string &&
+        data.note.size() <= 280 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMockTestRecord(data, userId, testId) {
+      return data.keys().hasAll(['uid', 'testId', 'number', 'completed', 'score', 'dateTaken', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'testId', 'number', 'completed', 'score', 'dateTaken', 'updatedAt']) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        data.testId is string &&
+        data.testId == testId &&
+        isValidTestId(data.testId) &&
+        data.number is int &&
+        data.number >= 1 &&
+        data.number <= 21 &&
+        data.testId == ('test-' + string(data.number)) &&
+        data.completed is bool &&
+        data.score is string &&
+        data.score.size() <= 16 &&
+        isValidOptionalDateString(data.dateTaken) &&
+        data.updatedAt is timestamp;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // ---- /users/{userId} ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isVerifiedEmail() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserSettings(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isVerifiedEmail() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserSettings(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['examDate', 'examLabel', 'updatedAt'])
+        );
+
+      allow delete: if isSignedIn() &&
+        isVerifiedEmail() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        existing().uid == request.auth.uid;
+
+      // ---- /users/{userId}/chapters/{chapterId} ----
+      match /chapters/{chapterId} {
+        allow get: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidChapterId(chapterId) &&
+          request.auth.uid == userId &&
+          existing().uid == request.auth.uid;
+
+        allow list: if isSignedIn() &&
+          request.auth.uid == userId &&
+          resource.data.uid == request.auth.uid;
+
+        allow create: if isSignedIn() &&
+          isVerifiedEmail() &&
+          isValidId(userId) &&
+          isValidChapterId(chapterId) &&
+          request.auth.uid == userId &&
+          isValidChapterProgress(incoming(), userId, chapterId) &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId);
+
+        allow update: if isSignedIn() &&
+          isVerifiedEmail() &&
+          isValidId(userId) &&
+          isValidChapterId(chapterId) &&
+          request.auth.uid == userId &&
+          isValidChapterProgress(incoming(), userId, chapterId) &&
+          incoming().uid == existing().uid &&
+          incoming().chapterId == existing().chapterId &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'theory',
+              'pyq26_24',
+              'pyq23_22',
+              'revision',
+              'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'confidence',
+              'note',
+              'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'theory',
+              'pyq26_24',
+              'pyq23_22',
+              'revision',
+              'confidence',
+              'note',
+              'updatedAt',
+              'notes',
+              'notesExplanation',
+              'oneShot',
+              'pyqPdf',
+              'pyqVideo',
+              'test'
+            ])
+          ) &&
+          parentUserExists(userId);
+
+        allow delete: if isSignedIn() &&
+          isVerifiedEmail() &&
+          isValidId(userId) &&
+          isValidChapterId(chapterId) &&
+          request.auth.uid == userId &&
+          existing().uid == request.auth.uid;
+      }
+
+      // ---- /users/{userId}/tests/{testId} ----
+      match /tests/{testId} {
+        allow get: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidTestId(testId) &&
+          request.auth.uid == userId &&
+          existing().uid == request.auth.uid;
+
+        allow list: if isSignedIn() &&
+          request.auth.uid == userId &&
+          resource.data.uid == request.auth.uid;
+
+        allow create: if isSignedIn() &&
+          isVerifiedEmail() &&
+          isValidId(userId) &&
+          isValidTestId(testId) &&
+          request.auth.uid == userId &&
+          isValidMockTestRecord(incoming(), userId, testId) &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId);
+
+        allow update: if isSignedIn() &&
+          isVerifiedEmail() &&
+          isValidId(userId) &&
+          isValidTestId(testId) &&
+          request.auth.uid == userId &&
+          isValidMockTestRecord(incoming(), userId, testId) &&
+          incoming().uid == existing().uid &&
+          incoming().testId == existing().testId &&
+          incoming().number == existing().number &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'completed',
+              'score',
+              'dateTaken',
+              'updatedAt'
+            ])
+          ) &&
+          parentUserExists(userId);
+
+        allow delete: if isSignedIn() &&
+          isVerifiedEmail() &&
+          isValidId(userId) &&
+          isValidTestId(testId) &&
+          request.auth.uid == userId &&
+          existing().uid == request.auth.uid;
+      }
+    }
+  }
+}

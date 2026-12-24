@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Stores a student's target JEE Main exam date and label without any PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examDate": {
+          "type": "string",
+          "description": "Target JEE Main exam date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "examLabel": {
+          "type": "string",
+          "description": "Label for the target attempt.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set once on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every change."
+        }
+      },
+      "required": ["uid", "examDate", "examLabel", "createdAt", "updatedAt"]
+    },
+    "ChapterProgress": {
+      "title": "ChapterProgress",
+      "description": "Theory completion flag, repeatable PYQ & revision pass counts, confidence level, and short note for a single syllabus chapter.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chapterId": {
+          "type": "string",
+          "description": "Canonical syllabus chapter identifier.",
+          "minLength": 5,
+          "maxLength": 12,
+          "pattern": "^(math|phys|chem)-([1-9]|1[0-9])$"
+        },
+        "theory": {
+          "type": "boolean",
+          "description": "Whether chapter theory is complete."
+        },
+        "pyq26_24": {
+          "type": "number",
+          "description": "Number of times 3-year PYQs (2026-24) have been completed (0 to 99)."
+        },
+        "pyq23_22": {
+          "type": "number",
+          "description": "Number of times 2-year PYQs (2023-22) have been completed (0 to 99)."
+        },
+        "revision": {
+          "type": "number",
+          "description": "Number of times the chapter has been revised (0 to 99)."
+        },
+        "confidence": {
+          "type": "string",
+          "description": "Self-assessed mastery level for the chapter.",
+          "enum": ["none", "low", "medium", "high"]
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional short study note for the chapter.",
+          "maxLength": 280
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every change."
+        }
+      },
+      "required": [
+        "uid",
+        "chapterId",
+        "theory",
+        "pyq26_24",
+        "pyq23_22",
+        "revision",
+        "confidence",
+        "note",
+        "updatedAt"
+      ]
+    },
+    "MockTestRecord": {
+      "title": "MockTestRecord",
+      "description": "Completion state, score, and date for one of the 21 JEE Main mock tests.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "testId": {
+          "type": "string",
+          "description": "Canonical mock test identifier (test-1 through test-21).",
+          "minLength": 6,
+          "maxLength": 7,
+          "pattern": "^test-([1-9]|1[0-9]|2[0-1])$"
+        },
+        "number": {
+          "type": "number",
+          "description": "Numeric test index from 1 to 21."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the mock test has been completed."
+        },
+        "score": {
+          "type": "string",
+          "description": "Optional score string such as 212/300.",
+          "maxLength": 16
+        },
+        "dateTaken": {
+          "type": "string",
+          "description": "Optional YYYY-MM-DD date string or empty string.",
+          "maxLength": 10,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every change."
+        }
+      },
+      "required": ["uid", "testId", "number", "completed", "score", "dateTaken", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Private student settings document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/ChapterProgress" },
+      "description": "Per-chapter milestone tracker records owned by the user."
+    },
+    "/users/{userId}/tests/{testId}": {
+      "schema": { "$ref": "#/entities/MockTestRecord" },
+      "description": "Per-test completion records (Tests 1 through 21) owned by the user."
+    }
+  }
+}
